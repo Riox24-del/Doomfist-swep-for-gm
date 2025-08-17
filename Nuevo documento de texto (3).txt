@@ -1,0 +1,126 @@
+SWEP.Base = "weapon_base"
+
+SWEP.PrintName = "Doomfist"
+SWEP.Author = "Riox24"
+SWEP.Instructions = "Clic izquierdo: Disparar perdigones. Mantén clic derecho para cargar el Puño Cohete y suéltalo para golpear. R para Uppercut, E para Seismic Slam."
+SWEP.Category = "Doomfist"
+
+SWEP.Spawnable = true
+SWEP.AdminOnly = false
+
+SWEP.ViewModel = "models/weapons/c_arms.mdl"
+SWEP.WorldModel = ""
+SWEP.UseHands = true
+
+SWEP.Primary.ClipSize = -1
+SWEP.Primary.DefaultClip = -1
+SWEP.Primary.Automatic = true
+SWEP.Primary.Ammo = "none"
+
+SWEP.Secondary.ClipSize = -1
+SWEP.Secondary.DefaultClip = -1
+SWEP.Secondary.Automatic = false
+SWEP.Secondary.Ammo = "none"
+
+SWEP.DrawAmmo = false
+SWEP.DrawCrosshair = true
+
+SWEP.RocketPunchMaxCharge = 1.5
+SWEP.RocketPunchForce = 2000
+SWEP.IsCharging = false
+SWEP.ChargeStartTime = 0
+
+SWEP.UppercutForce = 600
+SWEP.SlamDamage = 50
+SWEP.SlamRadius = 200
+
+function SWEP:Initialize()
+    self:SetHoldType("fist")
+end
+
+function SWEP:Think()
+    local owner = self:GetOwner()
+    if not IsValid(owner) then return end
+
+    if owner:KeyDown(IN_ATTACK2) then
+        if not self.IsCharging then
+            self.IsCharging = true
+            self.ChargeStartTime = CurTime()
+        end
+    else
+        if self.IsCharging then
+            local chargeDuration = math.min(CurTime() - self.ChargeStartTime, self.RocketPunchMaxCharge)
+            self:ExecuteRocketPunch(owner, chargeDuration)
+            self.IsCharging = false
+        end
+    end
+
+    if owner:KeyPressed(IN_RELOAD) then
+        self:ExecuteUppercut(owner)
+    end
+
+    if owner:KeyPressed(IN_USE) then
+        self:ExecuteSeismicSlam(owner)
+    end
+
+    self:NextThink(CurTime())
+    return true
+end
+
+function SWEP:ExecuteRocketPunch(owner, chargeDuration)
+    local chargeFactor = chargeDuration / self.RocketPunchMaxCharge
+    local finalForce = Lerp(chargeFactor, 1000, self.RocketPunchForce)
+    owner:SetVelocity(owner:GetForward() * finalForce + Vector(0, 0, 100))
+    owner:EmitSound("doomfist/rocket_punch.wav")
+end
+
+function SWEP:ExecuteUppercut(owner)
+    owner:SetVelocity(Vector(0, 0, self.UppercutForce))
+    owner:EmitSound("doomfist/uppercut.wav")
+    local tr = util.TraceHull({
+        start = owner:GetPos(),
+        endpos = owner:GetPos() + Vector(0, 0, 100),
+        mins = Vector(-50, -50, 0),
+        maxs = Vector(50, 50, 100),
+        filter = owner
+    })
+
+    for _, ent in ipairs(ents.FindInSphere(owner:GetPos(), 100)) do
+        if ent:IsPlayer() or ent:IsNPC() then
+            ent:SetVelocity(Vector(0, 0, self.UppercutForce))
+        end
+    end
+end
+
+function SWEP:ExecuteSeismicSlam(owner)
+    if owner:IsOnGround() then return end
+    owner:SetVelocity(Vector(0, 0, -800))
+    timer.Simple(0.5, function()
+        if not IsValid(owner) then return end
+        owner:EmitSound("doomfist/seismic_slam.wav")
+        local tr = util.TraceLine({
+            start = owner:GetPos(),
+            endpos = owner:GetPos() - Vector(0, 0, 100),
+            filter = owner
+        })
+
+        if tr.Hit then
+            local effectData = EffectData()
+            effectData:SetOrigin(tr.HitPos)
+            effectData:SetRadius(self.SlamRadius)
+            util.Effect("HelicopterMegaBomb", effectData)
+        end
+
+        for _, ent in ipairs(ents.FindInSphere(owner:GetPos(), self.SlamRadius)) do
+            if ent:IsPlayer() or ent:IsNPC() then
+                local dmg = DamageInfo()
+                dmg:SetDamage(self.SlamDamage)
+                dmg:SetAttacker(owner)
+                dmg:SetInflictor(self)
+                dmg:SetDamageType(DMG_BLAST)
+                ent:TakeDamageInfo(dmg)
+                ent:SetVelocity(Vector(0, 0, 300))
+            end
+        end
+    end)
+end

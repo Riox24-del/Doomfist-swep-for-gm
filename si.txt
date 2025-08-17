@@ -1,0 +1,14 @@
+material->models->weapons->->grsompiprs->tiequan
+basewarp.vtf
+fist_d.vmt
+fist_d.vtf
+normal.vtf
+
+models->weapons->melee
+v_tonfa.dx90.vtx
+v_tonfa.mdl
+v_tonfa.vvd
+w_tonfa.dx90.vtx
+w_tonfa.mdl
+w_tonfa.phy
+w_tonfa.vvd

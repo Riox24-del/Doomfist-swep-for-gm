@@ -1,0 +1,18 @@
+VertexLitGeneric
+
+{
+	"$basetexture" "models/doomfist/fist_d"
+	"$bumpmap" "models/doomfist/normal"
+	"$halflambert" "1"
+       
+	"$lightwarptexture" "models/doomfist/basewarp"
+        "$nodecal" 1 
+	"$phong" "1"
+	"$phongboost"	"0"
+	"$phongexponent" "0"
+	"$phongfresnelranges"	"[0 0 0]"
+
+	"$rimlight"               "1"
+	"$rimlightexponent"       "4"
+	"$rimlightboost"          "4"
+}

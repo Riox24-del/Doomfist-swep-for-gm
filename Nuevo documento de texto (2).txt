@@ -1,0 +1,147 @@
+SWEP.Base = "weapon_base"
+
+SWEP.PrintName = "Doomfist"
+SWEP.Author = "Riox24"
+SWEP.Instructions = "Clic izquierdo: Disparar perdigones. Mantén clic derecho para cargar el Puño Cohete y suéltalo para golpear. Presiona R para Uppercut."
+SWEP.Category = "Doomfist"
+
+SWEP.Spawnable = true
+SWEP.AdminOnly = false
+
+SWEP.ViewModel = "models/weapons/c_arms.mdl"
+SWEP.WorldModel = ""
+SWEP.UseHands = true
+
+SWEP.Primary.ClipSize = -1
+SWEP.Primary.DefaultClip = -1
+SWEP.Primary.Automatic = true
+SWEP.Primary.Ammo = "none"
+
+SWEP.Secondary.ClipSize = -1
+SWEP.Secondary.DefaultClip = -1
+SWEP.Secondary.Automatic = false
+SWEP.Secondary.Ammo = "none"
+
+SWEP.DrawAmmo = false
+SWEP.DrawCrosshair = true
+
+-- Variables para el Rocket Punch
+SWEP.RocketPunchCharge = 0
+SWEP.RocketPunchMaxCharge = 1.5 -- Tiempo máximo de carga
+SWEP.RocketPunchForce = 2000 -- Aumentado para mayor desplazamiento
+SWEP.IsCharging = false
+SWEP.ChargeStartTime = 0 -- Tiempo en que se inició la carga
+
+-- Variables para el Uppercut
+SWEP.UppercutForce = 500 -- Fuerza de elevación
+
+-- Variables para el disparo de perdigones
+SWEP.ShotgunSpread = 0.1 -- Dispersión de los perdigones
+SWEP.ShotgunDamage = 5 -- Daño por perdigón
+SWEP.ShotgunPelletCount = 8 -- Cantidad de perdigones
+SWEP.ShotgunRange = 500 -- Alcance del disparo
+
+function SWEP:Initialize()
+    self:SetHoldType("fist")
+end
+
+function SWEP:Think()
+    local owner = self:GetOwner()
+    if not IsValid(owner) then return end
+
+    if owner:KeyDown(IN_ATTACK2) then
+        if not self.IsCharging then
+            self.IsCharging = true
+            self.ChargeStartTime = CurTime()
+        end
+    else
+        if self.IsCharging then
+            local chargeDuration = math.min(CurTime() - self.ChargeStartTime, self.RocketPunchMaxCharge)
+            self:ExecuteRocketPunch(owner, chargeDuration)
+            self.IsCharging = false
+        end
+    end
+
+    if owner:KeyPressed(IN_RELOAD) then
+        self:ExecuteUppercut(owner)
+    end
+
+    self:NextThink(CurTime())
+    return true
+end
+
+function SWEP:ExecuteUppercut(owner)
+    if not IsValid(owner) then return end
+
+    local upwardImpulse = Vector(0, 0, self.UppercutForce)
+    owner:SetVelocity(upwardImpulse)
+
+    owner:EmitSound("doomfist/uppercut.wav")
+
+    local tr = util.TraceHull({
+        start = owner:GetShootPos(),
+        endpos = owner:GetShootPos() + Vector(0, 0, 100),
+        filter = owner,
+        mins = Vector(-10, -10, -10),
+        maxs = Vector(10, 10, 10),
+        mask = MASK_SHOT_HULL
+    })
+
+    if tr.Hit and IsValid(tr.Entity) then
+        local hitEnt = tr.Entity
+        if hitEnt:IsPlayer() or hitEnt:IsNPC() then
+            hitEnt:SetVelocity(Vector(0, 0, self.UppercutForce))
+        end
+    end
+end
+
+function SWEP:ExecuteRocketPunch(owner, chargeDuration)
+    if not IsValid(owner) then return end
+
+    local chargeFactor = chargeDuration / self.RocketPunchMaxCharge
+    local finalForce = Lerp(chargeFactor, 1000, self.RocketPunchForce)
+
+    local forwardImpulse = owner:GetForward() * finalForce
+    forwardImpulse.z = 100 -- Pequeño impulso vertical para mayor distancia
+    owner:SetVelocity(forwardImpulse)
+
+    owner:EmitSound("doomfist/rocket_punch.wav")
+
+    local tr = util.TraceHull({
+        start = owner:GetShootPos(),
+        endpos = owner:GetShootPos() + owner:GetForward() * 300,
+        filter = owner,
+        mins = Vector(-10, -10, -10),
+        maxs = Vector(10, 10, 10),
+        mask = MASK_SHOT_HULL
+    })
+
+    if tr.Hit and IsValid(tr.Entity) then
+        local hitEnt = tr.Entity
+
+        local pushForce = Lerp(chargeFactor, 800, 1500)
+        local dir = owner:GetForward()
+        dir:Normalize()
+
+        if hitEnt:IsPlayer() or hitEnt:IsNPC() then
+            hitEnt:SetVelocity(dir * pushForce + Vector(0, 0, 200))
+        elseif hitEnt:GetClass() == "prop_physics" then
+            local phys = hitEnt:GetPhysicsObject()
+            if IsValid(phys) then
+                phys:ApplyForceCenter(dir * pushForce * phys:GetMass())
+            end
+        end
+
+        if IsValid(hitEnt) and (hitEnt:IsPlayer() or hitEnt:IsNPC()) then
+            if hitEnt.TakeDamageInfo then
+                local dmg = DamageInfo()
+                dmg:SetDamage(50 * chargeFactor)
+                dmg:SetAttacker(owner)
+                dmg:SetInflictor(self)
+                dmg:SetDamageType(DMG_CLUB)
+                dmg:SetDamagePosition(tr.HitPos)
+                hitEnt:TakeDamageInfo(dmg)
+            end
+        end
+    end
+end
